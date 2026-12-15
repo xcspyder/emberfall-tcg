@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Emberfall TCG</title>
   <style>
 /* ============ Emberfall TCG — pixel fantasy theme ============ */
@@ -23,8 +23,18 @@ body{
   letter-spacing:.4px;
   overflow:hidden;
   user-select:none;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
 }
-#app{ height:100vh; overflow-y:auto; display:flex; flex-direction:column; padding:6px 12px; gap:5px; max-width:1100px; margin:0 auto; }
+#app{
+  height:100vh;   /* fallback for old browsers */
+  height:100dvh;  /* dynamic viewport: keeps everything above the iOS browser toolbar */
+  overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+  display:flex; flex-direction:column;
+  padding:6px 12px;
+  padding-bottom:calc(6px + env(safe-area-inset-bottom)); /* clears the home indicator */
+  gap:5px; max-width:1100px; margin:0 auto;
+}
 
 /* ---- title bar ---- */
 .titlebar{ display:flex; align-items:center; gap:12px; }
