@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Emberfall TCG</title>
+  <style>
+/* ============ Emberfall TCG — pixel fantasy theme ============ */
+:root{
+  --bg0:#120b1e; --bg1:#1c1230; --panel:#241636; --panel2:#2d1c44;
+  --border:#4a3568; --gold:#d4af37; --gold2:#f0d060;
+  --text:#e8e0f0; --muted:#9a8ab0;
+  --red:#e04545; --blue:#4a90e0; --green:#5aa03a; --hp:#d4453a;
+  --mana:#3a7ae0; --shadow:rgba(0,0,0,.5);
+}
+*{ box-sizing:border-box; margin:0; padding:0; }
+html,body{ height:100%; }
+body{
+  background:radial-gradient(1200px 700px at 50% -10%, var(--bg1), var(--bg0) 70%);
+  color:var(--text);
+  font-family:"Courier New",Courier,monospace;
+  font-weight:700;
+  letter-spacing:.4px;
+  overflow:hidden;
+  user-select:none;
+}
+#app{ height:100vh; overflow-y:auto; display:flex; flex-direction:column; padding:6px 12px; gap:5px; max-width:1100px; margin:0 auto; }
+
+/* ---- title bar ---- */
+.titlebar{ display:flex; align-items:center; gap:12px; }
+.titlebar h1{
+  font-size:18px; color:var(--gold); text-transform:uppercase; letter-spacing:3px;
+  text-shadow:0 0 12px rgba(212,175,55,.4), 2px 2px 0 #000;
+}
+.turn-badge{
+  padding:4px 12px; border:2px solid var(--border); border-radius:4px; background:var(--panel);
+  font-size:12px; text-transform:uppercase; letter-spacing:2px;
+}
+.turn-badge.you{ border-color:var(--gold); color:var(--gold2); box-shadow:0 0 10px rgba(212,175,55,.3); }
+.turn-badge.foe{ border-color:var(--red); color:#ff8a8a; }
+.spacer{ flex:1; }
+
+/* ---- buttons ---- */
+.btn{
+  font-family:inherit; font-weight:700; letter-spacing:1px; text-transform:uppercase;
+  background:linear-gradient(#3a2a55,#2a1c40); color:var(--text);
+  border:2px solid var(--border); border-radius:4px; padding:8px 16px; cursor:pointer;
+  box-shadow:0 3px 0 #1a1028, var(--shadow); transition:transform .06s, box-shadow .06s, border-color .12s;
+  font-size:12px;
+}
+.btn:hover{ border-color:var(--gold); color:var(--gold2); }
+.btn:active{ transform:translateY(3px); box-shadow:0 0 0 #1a1028; }
+.btn:disabled{ opacity:.4; cursor:default; transform:none; }
+.btn.primary{ border-color:var(--gold); color:var(--gold2); }
+.btn.big{ font-size:15px; padding:12px 28px; }
+
+/* ---- layout ---- */
+.layout{ flex:1; display:flex; gap:10px; min-height:0; }
+.board-col{ flex:1; display:flex; flex-direction:column; gap:5px; min-width:0; }
+
+/* ---- hero panels ---- */
+.hero-panel{
+  display:flex; align-items:center; gap:12px; padding:6px 12px;
+  background:linear-gradient(90deg,var(--panel),var(--panel2)); border:2px solid var(--border); border-radius:6px;
+  position:relative; cursor:pointer; transition:border-color .12s, box-shadow .12s;
+}
+.hero-panel.targetable{ border-color:var(--red); box-shadow:0 0 14px rgba(224,69,69,.5); cursor:crosshair; }
+.hero-panel .portrait{
+  width:46px; height:46px; background:#0d0a14; border:2px solid var(--border); border-radius:4px;
+  display:flex; align-items:center; justify-content:center; image-rendering:pixelated; flex-shrink:0;
+}
+.hero-panel .portrait canvas{ image-rendering:pixelated; }
+.hero-meta{ display:flex; flex-direction:column; gap:4px; min-width:150px; }
+.hero-name{ font-size:13px; text-transform:uppercase; letter-spacing:1px; }
+.hero-panel.ai .hero-name{ color:#ff9a9a; }
+.hero-panel.player .hero-name{ color:var(--gold2); }
+.hpbar{ width:170px; height:14px; background:#0d0a14; border:2px solid var(--border); border-radius:3px; overflow:hidden; position:relative; }
+.hpbar .fill{ height:100%; background:linear-gradient(#e05a4a,#a02818); transition:width .35s ease; }
+.hpbar .txt{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:10px; color:#fff; text-shadow:1px 1px 0 #000; }
+.hero-stats{ display:flex; gap:14px; font-size:11px; color:var(--muted); }
+.hero-stats b{ color:var(--text); }
+.mana-pips{ display:flex; gap:3px; align-items:center; }
+.pip{ width:12px; height:12px; border-radius:2px; background:#1a2438; border:1px solid #2a3a55; }
+.pip.full{ background:linear-gradient(#6ab0ff,#2a6ae0); border-color:#7ac0ff; box-shadow:0 0 6px rgba(74,144,224,.7); }
+.mana-label{ font-size:11px; color:var(--blue); margin-left:4px; }
+
+/* ---- boards ---- */
+.board{
+  flex:1; display:flex; align-items:center; justify-content:center; gap:10px;
+  background:rgba(0,0,0,.18); border:2px dashed var(--border); border-radius:8px; min-height:104px; padding:6px;
+  position:relative;
+}
+.board .empty{ color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:2px; opacity:.5; }
+.board-label{ position:absolute; top:4px; left:8px; font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:2px; opacity:.6; }
+
+/* ---- minions ---- */
+.minion{
+  width:86px; background:linear-gradient(var(--panel2),var(--panel)); border:2px solid var(--border); border-radius:6px;
+  padding:6px 4px 20px; position:relative; cursor:pointer; text-align:center;
+  transition:transform .1s, border-color .12s, box-shadow .12s;
+}
+.minion .sprite{ display:block; margin:0 auto; image-rendering:pixelated; }
+.minion .m-name{ font-size:9px; margin-top:3px; color:var(--text); text-transform:uppercase; letter-spacing:.5px; min-height:20px; line-height:1.1; }
+.minion.guard{ border-color:#8a9ab0; box-shadow:inset 0 0 0 2px rgba(138,154,176,.25); }
+.minion.guard::after{
+  content:"GUARD"; position:absolute; top:-8px; left:50%; transform:translateX(-50%);
+  font-size:8px; background:#4a5568; color:#dfe8ef; padding:1px 5px; border-radius:3px; letter-spacing:1px;
+}
+.minion.ready{ border-color:var(--green); box-shadow:0 0 10px rgba(90,160,58,.45); }
+.minion.ready:hover{ transform:translateY(-4px); }
+.minion.selected{ border-color:var(--gold); box-shadow:0 0 14px rgba(212,175,55,.6); transform:translateY(-4px); }
+.minion.targetable{ border-color:var(--red); box-shadow:0 0 14px rgba(224,69,69,.6); cursor:crosshair; }
+.minion.targetable:hover{ transform:scale(1.06); }
+.minion.lunge-up{ animation:lungeUp .22s ease; }
+.minion.lunge-down{ animation:lungeDown .22s ease; }
+@keyframes lungeUp{ 45%{ transform:translateY(-22px) scale(1.06);} }
+@keyframes lungeDown{ 45%{ transform:translateY(22px) scale(1.06);} }
+.minion.hit{ animation:hitFlash .3s ease; }
+@keyframes hitFlash{ 0%,100%{ filter:none;} 40%{ filter:brightness(2) drop-shadow(0 0 8px var(--red)); transform:translateX(3px);} }
+
+/* atk/hp badges */
+.stat{ position:absolute; bottom:2px; font-size:12px; font-weight:700; padding:1px 5px; border-radius:3px; text-shadow:1px 1px 0 #000; }
+.stat.atk{ left:2px; background:#7a5a10; color:var(--gold2); border:1px solid var(--gold); }
+.stat.hp{ right:2px; background:#5a1a10; color:#ff9a8a; border:1px solid var(--hp); }
+.stat.hp.hurt{ color:#ff5a4a; }
+.stat.hp.buffed{ color:#8aff8a; border-color:var(--green); }
+
+/* ---- midline ---- */
+.midline{ display:flex; align-items:center; justify-content:center; gap:16px; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:2px; padding:2px; }
+.midline .sep{ flex:1; height:2px; background:linear-gradient(90deg,transparent,var(--border),transparent); }
+
+/* ---- hand ---- */
+.hand{ display:flex; gap:8px; justify-content:center; align-items:flex-end; min-height:140px; padding:4px; }
+.card{
+  width:100px; height:132px; background:linear-gradient(#2d1c44,#1c1230); border:2px solid var(--border); border-radius:8px;
+  position:relative; cursor:pointer; padding:8px 6px 6px; text-align:center;
+  transition:transform .12s, border-color .12s, box-shadow .12s;
+}
+.card:hover{ transform:translateY(-12px); border-color:var(--gold); box-shadow:0 8px 20px var(--shadow); z-index:5; }
+.card.unplayable{ filter:grayscale(.6) brightness(.7); }
+.card.unplayable:hover{ transform:none; border-color:var(--border); }
+.card.selected{ border-color:var(--gold); box-shadow:0 0 16px rgba(212,175,55,.7); transform:translateY(-12px); }
+.card .sprite{ display:block; margin:6px auto 2px; image-rendering:pixelated; }
+.card .card-name{ font-size:9px; text-transform:uppercase; letter-spacing:.5px; min-height:22px; line-height:1.15; color:var(--text); }
+.card .card-text{ font-size:8px; color:var(--muted); line-height:1.2; min-height:20px; margin-top:2px; }
+.cost-gem{
+  position:absolute; top:-8px; left:-8px; width:26px; height:26px; border-radius:50%;
+  background:radial-gradient(#6ab0ff,#1a4ae0); border:2px solid #8ac0ff; color:#fff;
+  display:flex; align-items:center; justify-content:center; font-size:13px; text-shadow:1px 1px 0 #000;
+  box-shadow:0 0 8px rgba(58,122,224,.6);
+}
+
+/* ---- log ---- */
+.log-col{ width:230px; display:flex; flex-direction:column; min-height:0; }
+.log-col h2{ font-size:11px; text-transform:uppercase; letter-spacing:2px; color:var(--muted); margin-bottom:4px; }
+.log{
+  flex:1; overflow-y:auto; background:rgba(0,0,0,.25); border:2px solid var(--border); border-radius:6px;
+  padding:8px; font-size:10px; line-height:1.5; font-weight:400;
+}
+.log .entry{ padding:2px 0; border-bottom:1px solid rgba(74,53,104,.3); color:var(--muted); }
+.log .entry:last-child{ color:var(--text); }
+.log::-webkit-scrollbar{ width:8px; } .log::-webkit-scrollbar-thumb{ background:var(--border); border-radius:4px; }
+
+/* ---- toast / hint ---- */
+#toast{
+  position:fixed; top:16px; left:50%; transform:translateX(-50%) translateY(-80px);
+  background:var(--panel); border:2px solid var(--red); color:#ff9a8a; padding:8px 18px; border-radius:4px;
+  font-size:12px; text-transform:uppercase; letter-spacing:1px; transition:transform .25s ease; z-index:50; pointer-events:none;
+}
+#toast.show{ transform:translateX(-50%) translateY(0); }
+#hint{
+  position:fixed; bottom:235px; left:50%; transform:translateX(-50%);
+  background:rgba(0,0,0,.7); border:1px solid var(--gold); color:var(--gold2); padding:6px 16px; border-radius:4px;
+  font-size:11px; text-transform:uppercase; letter-spacing:1px; z-index:40; pointer-events:none; display:none;
+}
+#hint.show{ display:block; }
+
+/* ---- game over overlay ---- */
+#overlay{
+  position:fixed; inset:0; background:rgba(10,6,18,.88); display:flex; align-items:center; justify-content:center; z-index:100;
+}
+#overlay.hidden{ display:none; }
+.overlay-card{ text-align:center; padding:40px 60px; background:var(--panel); border:3px solid var(--gold); border-radius:10px; box-shadow:0 0 40px rgba(212,175,55,.3); }
+.overlay-card h2{ font-size:34px; text-transform:uppercase; letter-spacing:6px; margin-bottom:8px; text-shadow:3px 3px 0 #000; }
+.overlay-card h2.win{ color:var(--gold2); } .overlay-card h2.lose{ color:var(--red); } .overlay-card h2.draw{ color:var(--muted); }
+.overlay-card p{ color:var(--muted); font-size:13px; margin-bottom:24px; }
+
+/* ---- damage flash overlay ---- */
+#dmgflash{ position:fixed; inset:0; pointer-events:none; background:radial-gradient(ellipse at center, transparent 55%, rgba(224,69,69,.35)); opacity:0; z-index:60; transition:opacity .1s; }
+#dmgflash.show{ opacity:1; }
+
+/* ---- controls / hero right column / card backs / rush tag ---- */
+.controls{ display:flex; justify-content:center; padding:4px 0; }
+.hero-right{ margin-left:auto; display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
+.hero-panel.hit{ animation:hitFlash .3s ease; }
+.minion.rush::after{
+  content:"RUSH"; position:absolute; top:-8px; left:50%; transform:translateX(-50%);
+  font-size:8px; background:#5a2a7a; color:#e0c0ff; padding:1px 5px; border-radius:3px; letter-spacing:1px;
+}
+.hand.ai-hand{ min-height:48px; align-items:center; gap:5px; }
+.card.back{
+  width:34px; height:48px; cursor:default;
+  background:repeating-linear-gradient(45deg,#332050,#332050 5px,#241636 5px,#241636 10px);
+}
+.card.back:hover{ transform:none; border-color:var(--border); box-shadow:none; }
+.hand .empty{ color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:2px; opacity:.5; }
+
+@media (max-width:820px){ .log-col{ display:none; } }
+</style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="toast"></div>
+  <div id="hint"></div>
+  <div id="overlay" class="hidden"></div>
+  <script>
+// ============================================================
+// Emberfall TCG — core engine, AI, cards, sprites
+// Pure logic. No DOM access at load time. Usable in browser
+// (as a global) and in Node (via module.exports) for testing.
+// ============================================================
+
+// ---------- Card database ----------
+const CARD_DB = {
+  squire:   { name:'Squire',          type:'minion', cost:1, atk:1, hp:2, abilities:[],        art:'humanoid', pal:'brown',  text:'' },
+  wolf:     { name:'Forest Wolf',     type:'minion', cost:2, atk:2, hp:2, abilities:[],        art:'wolf',     pal:'gray',   text:'' },
+  guard:    { name:'Shield Guard',    type:'minion', cost:2, atk:1, hp:4, abilities:['guard'], art:'humanoid', pal:'steel',  text:'Guard' },
+  imp:      { name:'Fire Imp',        type:'minion', cost:2, atk:3, hp:1, abilities:[],        art:'imp',      pal:'red',    text:'' },
+  knight:   { name:'Silver Knight',   type:'minion', cost:3, atk:2, hp:4, abilities:['guard'], art:'humanoid', pal:'silver', text:'Guard' },
+  assassin: { name:'Shadow Assassin', type:'minion', cost:3, atk:4, hp:2, abilities:['rush'],  art:'humanoid', pal:'purple', text:'Rush' },
+  golem:    { name:'Stone Golem',     type:'minion', cost:4, atk:3, hp:6, abilities:['guard'], art:'golem',    pal:'stone',  text:'Guard' },
+  drake:    { name:'Ember Drake',     type:'minion', cost:4, atk:5, hp:3, abilities:[],        art:'drake',    pal:'orange', text:'' },
+  storm:    { name:'Storm Elemental', type:'minion', cost:5, atk:5, hp:5, abilities:[],        art:'elemental',pal:'blue',   text:'' },
+  treant:   { name:'Ancient Treant',  type:'minion', cost:5, atk:4, hp:7, abilities:[],        art:'treant',   pal:'treant', text:'' },
+  phoenix:  { name:'Phoenix',         type:'minion', cost:6, atk:6, hp:4, abilities:['rush'],  art:'phoenix',  pal:'fire',   text:'Rush' },
+
+  bolt:     { name:'Lightning Bolt',  type:'spell', cost:1, spell:{ damage:2 },            target:'enemy',          art:'bolt',   pal:'yellow', text:'Deal 2 damage.' },
+  fireball: { name:'Fireball',        type:'spell', cost:3, spell:{ damage:4 },            target:'enemy',          art:'flame',  pal:'orange', text:'Deal 4 damage.' },
+  heal:     { name:'Healing Light',   type:'spell', cost:2, spell:{ heal:4 },              target:'friendly',       art:'heart',  pal:'pink',   text:'Restore 4 Health.' },
+  warcry:   { name:'War Cry',         type:'spell', cost:1, spell:{ buffAtk:2, buffHp:1 }, target:'friendly-minion',art:'banner', pal:'red',    text:'Give a friendly minion +2/+1.' },
+};
+
+// 20-card deck recipe (mirror match)
+const DECK_RECIPE = {
+  squire:2, wolf:2, guard:2, imp:2, bolt:2, heal:1, warcry:1,
+  knight:2, assassin:2, fireball:1, golem:1, drake:1, storm:1,
+};
+
+const BOARD_CAP = 7;
+const HAND_CAP = 8;
+const HERO_HP = 20;
+const MANA_CAP = 10;
+
+// ---------- Pixel-art sprites (12x12) ----------
+// Chars: '.' transparent; a,b,c,d map to per-card palette colors.
+const SPRITES = {
+  humanoid: [
+    "............",
+    "....aaaa....",
+    "...abbbba...",
+    "...abddba...",
+    "...abbbba...",
+    "....aaaa....",
+    "...aaccaa...",
+    "..aa.cc.aa..",
+    "....cccc....",
+    "....c..c....",
+    "...cc..cc...",
+    "............",
+  ],
+  wolf: [
+    "............",
+    ".a........a.",
+    ".aa......aa.",
+    ".aaaaaaaaaa.",
+    ".ad.aaaa.da.",
+    ".aaaaaaaaaa.",
+    "..aaccccaa..",
+    "..aaaaaaaa..",
+    ".aa.aaaa.aa.",
+    ".a..a..a..a.",
+    ".aa.aaaa.aa.",
+    "............",
+  ],
+  imp: [
+    "............",
+    ".a........a.",
+    ".aa......aa.",
+    "..aaaaaaaa..",
+    "..abbbbbba..",
+    "..adbbbdba..",
+    "..abbbbbba..",
+    "...aaccaa...",
+    "...a.aa.a...",
+    "..aa....aa..",
+    "............",
+    "............",
+  ],
+  golem: [
+    "............",
+    "..aaaaaaaa..",
+    "..abbbbbba..",
+    "..adbbbbda..",
+    "..abbbbbba..",
+    ".aaaaaaaaaa.",
+    ".aa.aaaa.aa.",
+    ".aa.aaaa.aa.",
+    "....aaaa....",
+    "...aa..aa...",
+    "..aa....aa..",
+    "............",
+  ],
+  drake: [
+    "............",
+    ".a........a.",
+    ".aa......aa.",
+    ".aaa....aaa.",
+    ".aaaaaaaaaa.",
+    ".ad.aaaa.da.",
+    ".aaaaaaaaaa.",
+    "..aaccccaa..",
+    ".aa.aaaa.aa.",
+    ".a..aaaa..a.",
+    "....a..a....",
+    "...aa..aa...",
+  ],
+  elemental: [
+    "............",
+    "....aaaa....",
+    "...abbbba...",
+    "..abbbbbba..",
+    "..abdbbdba..",
+    "..abbbbbba..",
+    "...abbbba...",
+    "....aaaa....",
+    "...a.aa.a...",
+    "..a..aa..a..",
+    "....a..a....",
+    "............",
+  ],
+  treant: [
+    "............",
+    "....aaaa....",
+    "...abbbba...",
+    "..abbbbbba..",
+    "..abdbbdba..",
+    "..abbbbbba..",
+    "...abbbba...",
+    "....cccc....",
+    "....c..c....",
+    "...cc..cc...",
+    "..cc....cc..",
+    "............",
+  ],
+  phoenix: [
+    "............",
+    "....a..a....",
+    "...aaaaaa...",
+    "..aabbbbaa..",
+    "..abd..dba..",
+    "..aabbbbaa..",
+    "...aaaaaa...",
+    "....abba....",
+    "....abba....",
+    "...aa..aa...",
+    "..a......a..",
+    "............",
+  ],
+  bolt: [
+    "............",
+    ".....aaaa...",
+    "....aaaa....",
+    "...aaaa.....",
+    "..aaaaaaaa..",
+    "....aaaa....",
+    "...aaaa.....",
+    "..aaaa......",
+    ".aaaa.......",
+    "aaaa........",
+    "............",
+    "............",
+  ],
+  flame: [
+    "............",
+    "....aa......",
+    "...aaa......",
+    "...aaaa.....",
+    "..aaaaa.....",
+    "..aaaaaa....",
+    ".aaaaaaaa...",
+    ".aaaaaaaaa..",
+    "..aaaaaaa...",
+    "...aaaaa....",
+    "....aaa.....",
+    "............",
+  ],
+  heart: [
+    "............",
+    "..aa....aa..",
+    ".aaaa..aaaa.",
+    "aaaaaaaaaaaa",
+    "aaaaaaaaaaaa",
+    ".aaaaaaaaaa.",
+    "..aaaaaaaa..",
+    "...aaaaaa...",
+    "....aaaa....",
+    ".....aa.....",
+    "............",
+    "............",
+  ],
+  banner: [
+    "............",
+    "..aaaaaaaa..",
+    "..abbbbbba..",
+    "..abddddba..",
+    "..abbbbbba..",
+    "..aaaaaaaa..",
+    "....c..c....",
+    "....c..c....",
+    "....c..c....",
+    "....c..c....",
+    "...cc..cc...",
+    "............",
+  ],
+};
+
+// ---------- Palettes ----------
+const PAL = {
+  brown:  { a:'#8b5a2b', b:'#c68642', c:'#5c3a1e', d:'#f4d7b0' },
+  gray:   { a:'#6b6b6b', b:'#9a9a9a', c:'#3d3d3d', d:'#ffd75e' },
+  steel:  { a:'#7f8c9a', b:'#b0bec9', c:'#4a5560', d:'#2b3540' },
+  red:    { a:'#a02020', b:'#e04040', c:'#601010', d:'#ffd75e' },
+  silver: { a:'#a8b8c8', b:'#d8e4ee', c:'#5a6a7a', d:'#2b3540' },
+  purple: { a:'#5a2a7a', b:'#8a4aaa', c:'#3a1a5a', d:'#ff5a5a' },
+  stone:  { a:'#7a7a6a', b:'#a0a090', c:'#4a4a3a', d:'#ffb03a' },
+  orange: { a:'#c05010', b:'#f08030', c:'#803008', d:'#ffe27a' },
+  blue:   { a:'#2050a0', b:'#4080e0', c:'#103060', d:'#a8d8ff' },
+  treant: { a:'#3a7a2a', b:'#5aa03a', c:'#6b4a2a', d:'#ffe27a' },
+  fire:   { a:'#e04010', b:'#ffa020', c:'#a02008', d:'#ffe27a' },
+  yellow: { a:'#e0c020', b:'#fff060', c:'#a08010', d:'#ffffff' },
+  pink:   { a:'#d06080', b:'#ffa0c0', c:'#903050', d:'#ffffff' },
+};
+
+// ---------- Utilities ----------
+let _UID = 1;
+function other(side){ return side === 'player' ? 'ai' : 'player'; }
+function cap(s){ return s === 'player' ? 'You' : 'Enemy'; }
+function capSide(s){ return s === 'player' ? 'Your' : "Enemy's"; }
+function shuffle(arr){
+  for (let i = arr.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+function makeCard(id){
+  const def = CARD_DB[id];
+  return {
+    uid: _UID++, id,
+    name: def.name, type: def.type, cost: def.cost,
+    atk: def.atk || 0, hp: def.hp || 0, maxHp: def.hp || 0,
+    abilities: (def.abilities || []).slice(),
+    spell: def.spell || null, target: def.target || null,
+    art: def.art, pal: def.pal, text: def.text,
+    canAttack: false,
+  };
+}
+function buildDeck(recipe){
+  const deck = [];
+  for (const id in recipe) for (let i = 0; i < recipe[id]; i++) deck.push(makeCard(id));
+  return shuffle(deck);
+}
+function log(g, msg){ g.log.push(msg); if (g.log.length > 60) g.log.shift(); }
+
+// ---------- Game setup ----------
+function newSide(){
+  return { hp: HERO_HP, maxMana: 0, mana: 0, deck: [], hand: [], board: [], fatigue: 0 };
+}
+function newGame(){
+  _UID = 1;
+  const g = {
+    turn: 'player', turnNum: 1, over: false, winner: null, log: [],
+    player: newSide(), ai: newSide(),
+  };
+  g.player.deck = buildDeck(DECK_RECIPE);
+  g.ai.deck = buildDeck(DECK_RECIPE);
+  for (let i = 0; i < 4; i++){ drawCard(g, 'player', true); drawCard(g, 'ai', true); }
+  // First player gets 1 mana, no extra draw on turn 1.
+  g.player.maxMana = 1; g.player.mana = 1;
+  g.turn = 'player';
+  return g;
+}
+
+function drawCard(g, side, silent){
+  const s = g[side];
+  if (s.deck.length === 0){
+    s.fatigue++;
+    s.hp -= s.fatigue;
+    if (!silent) log(g, `${capSide(side)} hero suffers ${s.fatigue} fatigue damage! (${Math.max(0, s.hp)} HP)`);
+    checkWin(g);
+    return null;
+  }
+  if (s.hand.length >= HAND_CAP){
+    const burned = s.deck.shift();
+    if (!silent) log(g, `${capSide(side)} hand is full — ${burned.name} was burned!`);
+    return null;
+  }
+  const c = s.deck.shift();
+  s.hand.push(c);
+  return c;
+}
+
+function startTurn(g, side){
+  const s = g[side];
+  s.maxMana = Math.min(MANA_CAP, s.maxMana + 1);
+  s.mana = s.maxMana;
+  s.board.forEach(m => { m.canAttack = true; });
+  drawCard(g, side, false);
+  g.turn = side;
+}
+
+function endTurn(g){
+  if (g.over) return;
+  const next = other(g.turn);
+  g.turn = next;
+  if (next === 'player') g.turnNum++;
+  startTurn(g, next);
+}
+
+// ---------- Playing cards ----------
+function canPlay(g, side, card){
+  const s = g[side];
+  if (s.mana < card.cost) return false;
+  if (card.type === 'minion') return s.board.length < BOARD_CAP;
+  if (card.type === 'spell'){
+    if (card.target === 'friendly-minion') return s.board.length > 0;
+  }
+  return true;
+}
+
+function validSpellTargets(g, side, card){
+  // Returns list of {side, uid} targets. uid 0 = hero.
+  const targets = [];
+  if (card.target === 'enemy'){
+    const foe = g[other(side)];
+    targets.push({ side: other(side), uid: 0 });
+    foe.board.forEach(m => targets.push({ side: other(side), uid: m.uid }));
+  } else if (card.target === 'friendly'){
+    targets.push({ side, uid: 0 });
+    g[side].board.forEach(m => targets.push({ side, uid: m.uid }));
+  } else if (card.target === 'friendly-minion'){
+    g[side].board.forEach(m => targets.push({ side, uid: m.uid }));
+  }
+  return targets;
+}
+
+function hurt(g, side, uid, amt){
+  const s = g[side];
+  if (uid === 0){
+    s.hp -= amt;
+    log(g, `${capSide(side)} hero takes ${amt} damage. (${Math.max(0, s.hp)} HP)`);
+    return;
+  }
+  const m = s.board.find(x => x.uid === uid);
+  if (!m) return;
+  m.hp -= amt;
+  if (m.hp <= 0){
+    s.board.splice(s.board.indexOf(m), 1);
+    log(g, `${m.name} is destroyed!`);
+  } else {
+    log(g, `${m.name} takes ${amt} damage.`);
+  }
+}
+
+function healUnit(g, side, uid, amt){
+  const s = g[side];
+  if (uid === 0){
+    s.hp = Math.min(HERO_HP, s.hp + amt);
+    log(g, `${capSide(side)} hero restores ${amt} Health. (${s.hp} HP)`);
+    return;
+  }
+  const m = s.board.find(x => x.uid === uid);
+  if (!m) return;
+  m.hp = Math.min(m.maxHp, m.hp + amt);
+  log(g, `${m.name} restores ${amt} Health.`);
+}
+
+function playCard(g, side, card, target){
+  const s = g[side];
+  if (!s.hand.includes(card)) return { ok:false, reason:'Card is not in hand.' };
+  if (s.mana < card.cost) return { ok:false, reason:'Not enough mana.' };
+
+  if (card.type === 'minion'){
+    if (s.board.length >= BOARD_CAP) return { ok:false, reason:'Board is full.' };
+    s.mana -= card.cost;
+    s.hand.splice(s.hand.indexOf(card), 1);
+    card.canAttack = card.abilities.includes('rush');
+    s.board.push(card);
+    log(g, `${cap(side)} summon ${card.name} (${card.atk}/${card.hp}).`);
+    checkWin(g);
+    return { ok:true };
+  }
+
+  // Spell
+  const sp = card.spell;
+  if (sp.damage){
+    if (!target) return { ok:false, reason:'Choose a target.' };
+    s.mana -= card.cost;
+    s.hand.splice(s.hand.indexOf(card), 1);
+    log(g, `${cap(side)} cast ${card.name}!`);
+    hurt(g, target.side, target.uid, sp.damage);
+    checkWin(g);
+    return { ok:true };
+  }
+  if (sp.heal){
+    if (!target) return { ok:false, reason:'Choose a target.' };
+    s.mana -= card.cost;
+    s.hand.splice(s.hand.indexOf(card), 1);
+    log(g, `${cap(side)} cast ${card.name}.`);
+    healUnit(g, target.side, target.uid, sp.heal);
+    return { ok:true };
+  }
+  if (sp.buffAtk){
+    if (!target || target.uid === 0) return { ok:false, reason:'Choose a friendly minion.' };
+    const m = g[target.side].board.find(x => x.uid === target.uid);
+    if (!m) return { ok:false, reason:'Invalid target.' };
+    s.mana -= card.cost;
+    s.hand.splice(s.hand.indexOf(card), 1);
+    m.atk += sp.buffAtk; m.hp += sp.buffHp; m.maxHp += sp.buffHp;
+    log(g, `${cap(side)} cast ${card.name} — ${m.name} is empowered!`);
+    return { ok:true };
+  }
+  return { ok:false, reason:'Unknown spell.' };
+}
+
+// ---------- Combat ----------
+function attack(g, atkSide, atkUid, defSide, defUid){
+  if (g.over) return { ok:false, reason:'Game is over.' };
+  const atkS = g[atkSide], defS = g[defSide];
+  const attacker = atkS.board.find(m => m.uid === atkUid);
+  if (!attacker) return { ok:false, reason:'Attacker not found.' };
+  if (!attacker.canAttack) return { ok:false, reason:'That minion cannot attack.' };
+
+  const guards = defS.board.filter(m => m.abilities.includes('guard'));
+  if (guards.length > 0){
+    if (defUid === 0) return { ok:false, reason:'A Guard minion blocks the way!' };
+    if (!guards.some(m => m.uid === defUid)) return { ok:false, reason:'You must attack the Guard minion!' };
+  }
+
+  attacker.canAttack = false;
+  if (defUid === 0){
+    defS.hp -= attacker.atk;
+    log(g, `${attacker.name} hits ${atkSide === 'player' ? 'the enemy' : 'your'} hero for ${attacker.atk}! (${Math.max(0, defS.hp)} HP)`);
+  } else {
+    const defender = defS.board.find(m => m.uid === defUid);
+    if (!defender) return { ok:false, reason:'Defender not found.' };
+    defender.hp -= attacker.atk;
+    attacker.hp -= defender.atk;
+    log(g, `${attacker.name} attacks ${defender.name}.`);
+    if (defender.hp <= 0){ defS.board.splice(defS.board.indexOf(defender), 1); log(g, `${defender.name} is destroyed!`); }
+    if (attacker.hp <= 0){ atkS.board.splice(atkS.board.indexOf(attacker), 1); log(g, `${attacker.name} is destroyed!`); }
+  }
+  checkWin(g);
+  return { ok:true };
+}
+
+function checkWin(g){
+  if (g.over) return;
+  const pDead = g.player.hp <= 0, aDead = g.ai.hp <= 0;
+  if (pDead && aDead){ g.over = true; g.winner = 'draw'; }
+  else if (pDead){ g.over = true; g.winner = 'ai'; }
+  else if (aDead){ g.over = true; g.winner = 'player'; }
+}
+
+// ============================================================
+// AI — heuristic step function. Returns one action descriptor
+// or {type:'end'} when the AI is done. side-parameterized so it
+// can drive either side in headless simulation.
+// ============================================================
+function aiStep(g, side){
+  if (g.over) return null;
+  const me = g[side], foe = g[other(side)];
+  const actions = [];
+
+  const guards = foe.board.filter(m => m.abilities.includes('guard'));
+  const hasGuards = guards.length > 0;
+
+  // Combined lethal detection (board + direct damage spells), ignores guard only if none.
+  let burst = 0;
+  if (!hasGuards){
+    burst += me.board.filter(m => m.canAttack).reduce((s, m) => s + m.atk, 0);
+    me.hand.forEach(c => { if (c.type === 'spell' && c.spell && c.spell.damage) burst += c.spell.damage; });
+  }
+  const lethal = !hasGuards && burst >= foe.hp && burst > 0;
+
+  // Play minions — prefer the biggest affordable body (tempo).
+  me.hand.filter(c => c.type === 'minion' && c.cost <= me.mana && me.board.length < BOARD_CAP)
+    .forEach(c => actions.push({ type:'play', card:c, score: 30 + c.cost * 5 + Math.random() }));
+
+  // Damage spells
+  me.hand.filter(c => c.type === 'spell' && c.spell && c.spell.damage && c.cost <= me.mana)
+    .forEach(c => {
+      const dmg = c.spell.damage;
+      foe.board.forEach(m => {
+        let sc = (dmg >= m.hp) ? 90 + m.atk * 5 : 15;
+        if (lethal) sc -= 60; // prefer face when going for lethal
+        actions.push({ type:'spell', card:c, target:{ side: other(side), uid: m.uid }, score: sc });
+      });
+      // Hero is always a valid target for damage spells (ignores guard).
+      let hsc = 40 + dmg * 2;
+      if (foe.hp <= dmg) hsc = 10000;         // single-card lethal
+      else if (lethal) hsc = Math.max(hsc, 9000);
+      actions.push({ type:'spell', card:c, target:{ side: other(side), uid: 0 }, score: hsc });
+    });
+
+  // Heal — only meaningful when hurt.
+  me.hand.filter(c => c.type === 'spell' && c.spell && c.spell.heal && c.cost <= me.mana)
+    .forEach(c => {
+      const sc = me.hp <= 12 ? 45 : 8;
+      actions.push({ type:'spell', card:c, target:{ side, uid: 0 }, score: sc });
+    });
+
+  // Buff (War Cry) — empower a minion to set up attacks.
+  me.hand.filter(c => c.type === 'spell' && c.spell && c.spell.buffAtk && c.cost <= me.mana)
+    .forEach(c => {
+      me.board.forEach(m => actions.push({ type:'spell', card:c, target:{ side, uid: m.uid }, score: 35 + Math.random() }));
+    });
+
+  // Attacks
+  me.board.filter(m => m.canAttack && m.atk > 0).forEach(m => {
+    if (hasGuards){
+      guards.forEach(gm => {
+        let sc;
+        if (m.atk >= gm.hp && gm.atk < m.hp) sc = 100 + gm.atk * 5;   // kill & survive
+        else if (m.atk >= gm.hp) sc = 70 + gm.atk * 5 - m.atk;        // kill & die
+        else sc = 20;                                                   // chip
+        actions.push({ type:'attack', attacker:m, target:{ side: other(side), uid: gm.uid }, score: sc });
+      });
+    } else {
+      foe.board.forEach(t => {
+        let sc;
+        if (m.atk >= t.hp && t.atk < m.hp) sc = 100 + t.atk * 5;       // favorable trade
+        else if (m.atk >= t.hp) sc = 60 + t.atk * 5 - m.atk;           // even/lossy trade
+        else sc = 10;                                                   // chip minion
+        actions.push({ type:'attack', attacker:m, target:{ side: other(side), uid: t.uid }, score: sc });
+      });
+      let hsc = 50 + m.atk * 2;
+      if (foe.hp <= m.atk) hsc = 10000;              // lethal swing
+      else if (lethal) hsc = Math.max(hsc, 9000);   // part of combined lethal
+      actions.push({ type:'attack', attacker:m, target:{ side: other(side), uid: 0 }, score: hsc });
+    }
+  });
+
+  if (actions.length === 0) return { type:'end' };
+  actions.sort((a, b) => b.score - a.score);
+  const best = actions[0];
+  if (best.score <= 5) return { type:'end' };
+  return best;
+}
+
+function applyAiAction(g, side, action){
+  if (!action || action.type === 'end'){ endTurn(g); return { ok:true }; }
+  if (action.type === 'play') return playCard(g, side, action.card, null);
+  if (action.type === 'spell') return playCard(g, side, action.card, action.target);
+  if (action.type === 'attack') return attack(g, side, action.attacker.uid, action.target.side, action.target.uid);
+  return { ok:false, reason:'Unknown action' };
+}
+
+// ---------- Headless simulation helper ----------
+function simGame(maxSteps){
+  maxSteps = maxSteps || 400;
+  const g = newGame();
+  let steps = 0;
+  while (!g.over && steps < maxSteps){
+    steps++;
+    const side = g.turn;
+    const action = aiStep(g, side);
+    if (!action || action.type === 'end'){ endTurn(g); }
+    else {
+      const res = applyAiAction(g, side, action);
+      if (!res.ok){ endTurn(g); } // safety: stuck action, pass turn
+    }
+  }
+  return { over:g.over, winner:g.winner, steps, hpPlayer:g.player.hp, hpAi:g.ai.hp, turns:g.turnNum };
+}
+
+// ---------- Node export ----------
+if (typeof module !== 'undefined' && module.exports){
+  module.exports = {
+    CARD_DB, DECK_RECIPE, SPRITES, PAL,
+    BOARD_CAP, HAND_CAP, HERO_HP, MANA_CAP,
+    newGame, drawCard, startTurn, endTurn, playCard, attack, canPlay,
+    validSpellTargets, aiStep, applyAiAction, simGame, other, cap,
+  };
+}
+</script>
+  <script>
+/* ============ Emberfall TCG — UI / rendering / interaction ============ */
+(function(){
+  'use strict';
+  const app = document.getElementById('app');
+
+  // damage flash overlay (created here so index.html stays minimal)
+  const dmgflash = document.createElement('div');
+  dmgflash.id = 'dmgflash';
+  document.body.appendChild(dmgflash);
+
+  let g = null;
+  const ui = {
+    mode: null,            // null | 'spell' | 'attack'
+    pendingCard: null,
+    pendingAttacker: null,
+    currentTargets: [],
+    minionEls: {},
+    heroEls: {},
+    aiRunning: false,
+    locked: false,
+  };
+
+  // ---------- tiny DOM helper ----------
+  function el(tag, cls, text){
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  // ---------- pixel-art sprite renderer ----------
+  function drawSpriteTo(canvas, artKey, palKey, scale){
+    const sprite = SPRITES[artKey] || SPRITES.humanoid;
+    const pal = PAL[palKey] || PAL.brown;
+    canvas.width = 12 * scale;
+    canvas.height = 12 * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let y = 0; y < sprite.length; y++){
+      const row = sprite[y];
+      for (let x = 0; x < row.length; x++){
+        const ch = row[x];
+        if (ch === '.' || ch === ' ') continue;
+        const col = pal[ch];
+        if (!col) continue;
+        ctx.fillStyle = col;
+        ctx.fillRect(x * scale, y * scale, scale, scale);
+      }
+    }
+  }
+  function spriteEl(artKey, palKey, scale){
+    const c = document.createElement('canvas');
+    drawSpriteTo(c, artKey, palKey, scale);
+    return c;
+  }
+
+  // ---------- targeting helpers ----------
+  function isTarget(side, uid){
+    return ui.currentTargets.some(t => t.side === side && t.uid === uid);
+  }
+  function attackTargetsFor(side){
+    const foeSide = other(side);
+    const foe = g[foeSide];
+    const guards = foe.board.filter(m => m.abilities.includes('guard'));
+    const targets = [];
+    if (guards.length > 0){
+      guards.forEach(m => targets.push({ side: foeSide, uid: m.uid }));
+    } else {
+      foe.board.forEach(m => targets.push({ side: foeSide, uid: m.uid }));
+      targets.push({ side: foeSide, uid: 0 });
+    }
+    return targets;
+  }
+  function cancelMode(){
+    ui.mode = null; ui.pendingCard = null; ui.pendingAttacker = null;
+    ui.currentTargets = [];
+    hideHint();
+  }
+
+  // ---------- toast / hint ----------
+  let toastTimer = null;
+  function toast(msg){
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
+  }
+  function showHint(msg){
+    const h = document.getElementById('hint');
+    h.textContent = msg;
+    h.classList.add('show');
+  }
+  function hideHint(){ document.getElementById('hint').classList.remove('show'); }
+
+  // ---------- effects ----------
+  function flashTarget(target){
+    if (!target) return;
+    if (target.uid === 0){
+      const hp = ui.heroEls[target.side];
+      if (hp) hp.classList.add('hit');
+    } else {
+      const mEl = ui.minionEls[target.uid];
+      if (mEl) mEl.classList.add('hit');
+    }
+    dmgflash.classList.add('show');
+    setTimeout(() => { dmgflash.classList.remove('show'); }, 160);
+  }
+
+  // ---------- rendering ----------
+  function render(){
+    ui.minionEls = {};
+    ui.heroEls = {};
+    app.innerHTML = '';
+
+    // title bar
+    const tb = el('div', 'titlebar');
+    tb.appendChild(el('h1', null, 'Emberfall'));
+    tb.appendChild(el('div', 'turn-badge ' + (g.turn === 'player' ? 'you' : 'foe'),
+      g.over ? 'Game Over' : (g.turn === 'player' ? 'Your Turn' : 'Enemy Turn')));
+    tb.appendChild(el('div', 'spacer'));
+    const restart = el('button', 'btn', 'Restart');
+    restart.onclick = () => startGame();
+    tb.appendChild(restart);
+    app.appendChild(tb);
+
+    const layout = el('div', 'layout');
+    const boardCol = el('div', 'board-col');
+
+    boardCol.appendChild(heroPanel('ai'));
+    boardCol.appendChild(aiHandRow());
+    boardCol.appendChild(boardRow('ai'));
+    const mid = el('div', 'midline');
+    mid.appendChild(el('div', 'sep'));
+    mid.appendChild(el('span', null, 'Turn ' + g.turnNum));
+    mid.appendChild(el('div', 'sep'));
+    boardCol.appendChild(mid);
+    boardCol.appendChild(boardRow('player'));
+    boardCol.appendChild(heroPanel('player'));
+
+    const controls = el('div', 'controls');
+    const endBtn = el('button', 'btn primary', 'End Turn');
+    endBtn.disabled = (g.turn !== 'player' || g.over || ui.aiRunning || ui.locked);
+    endBtn.onclick = onEndTurn;
+    controls.appendChild(endBtn);
+    boardCol.appendChild(controls);
+
+    boardCol.appendChild(handRow());
+    layout.appendChild(boardCol);
+    layout.appendChild(logCol());
+    app.appendChild(layout);
+  }
+
+  function heroPanel(side){
+    const s = g[side];
+    const isPlayer = side === 'player';
+    const p = el('div', 'hero-panel ' + side);
+    ui.heroEls[side] = p;
+
+    const port = el('div', 'portrait');
+    port.appendChild(spriteEl('humanoid', isPlayer ? 'silver' : 'purple', 4));
+    p.appendChild(port);
+
+    const meta = el('div', 'hero-meta');
+    meta.appendChild(el('div', 'hero-name', isPlayer ? 'Paladin of the Dawn' : 'Dark Sorcerer'));
+    const hpbar = el('div', 'hpbar');
+    const fill = el('div', 'fill');
+    fill.style.width = (Math.max(0, s.hp) / HERO_HP * 100) + '%';
+    hpbar.appendChild(fill);
+    hpbar.appendChild(el('div', 'txt', Math.max(0, s.hp) + ' / ' + HERO_HP));
+    meta.appendChild(hpbar);
+    p.appendChild(meta);
+
+    const right = el('div', 'hero-right');
+    const mana = el('div', 'mana-pips');
+    for (let i = 0; i < s.maxMana; i++) mana.appendChild(el('div', 'pip' + (i < s.mana ? ' full' : '')));
+    mana.appendChild(el('div', 'mana-label', s.mana + '/' + s.maxMana));
+    right.appendChild(mana);
+    const stats = el('div', 'hero-stats');
+    stats.appendChild(el('span', null, 'Deck ' + s.deck.length));
+    stats.appendChild(el('span', null, 'Hand ' + s.hand.length));
+    right.appendChild(stats);
+    p.appendChild(right);
+
+    if (isTarget(side, 0)) p.classList.add('targetable');
+    p.onclick = () => onHeroClick(side);
+    return p;
+  }
+
+  function aiHandRow(){
+    const h = el('div', 'hand ai-hand');
+    g.ai.hand.forEach(() => h.appendChild(el('div', 'card back')));
+    if (g.ai.hand.length === 0) h.appendChild(el('div', 'empty', 'No cards'));
+    return h;
+  }
+
+  function boardRow(side){
+    const b = el('div', 'board');
+    b.appendChild(el('div', 'board-label', side === 'ai' ? 'Enemy Field' : 'Your Field'));
+    const s = g[side];
+    if (s.board.length === 0){
+      b.appendChild(el('div', 'empty', side === 'ai' ? 'No enemy minions' : 'No minions'));
+    }
+    s.board.forEach(m => {
+      const mn = el('div', 'minion' +
+        (m.abilities.includes('guard') ? ' guard' : '') +
+        (m.abilities.includes('rush') ? ' rush' : ''));
+      ui.minionEls[m.uid] = mn;
+      mn.appendChild(spriteEl(m.art, m.pal, 4));
+      mn.appendChild(el('div', 'm-name', m.name));
+      mn.appendChild(el('div', 'stat atk', m.atk));
+      mn.appendChild(el('div', 'stat hp' + (m.hp < m.maxHp ? ' hurt' : '') + (m.hp > m.maxHp ? ' buffed' : ''), m.hp));
+      if (side === 'player' && m.canAttack && m.atk > 0 && g.turn === 'player' && !g.over && !ui.aiRunning)
+        mn.classList.add('ready');
+      if (ui.pendingAttacker && ui.pendingAttacker.uid === m.uid) mn.classList.add('selected');
+      if (isTarget(side, m.uid)) mn.classList.add('targetable');
+      mn.onclick = () => onMinionClick(side, m);
+      b.appendChild(mn);
+    });
+    return b;
+  }
+
+  function handRow(){
+    const h = el('div', 'hand');
+    g.player.hand.forEach(card => {
+      const playable = canPlay(g, 'player', card) && g.turn === 'player' && !g.over && !ui.aiRunning;
+      const c = el('div', 'card' + (playable ? '' : ' unplayable'));
+      c.appendChild(el('div', 'cost-gem', card.cost));
+      c.appendChild(spriteEl(card.art, card.pal, 4));
+      c.appendChild(el('div', 'card-name', card.name));
+      if (card.type === 'minion'){
+        c.appendChild(el('div', 'stat atk', card.atk));
+        c.appendChild(el('div', 'stat hp', card.hp));
+      }
+      c.appendChild(el('div', 'card-text', card.text || ''));
+      if (ui.pendingCard && ui.pendingCard.uid === card.uid) c.classList.add('selected');
+      c.onclick = () => onHandCardClick(card);
+      h.appendChild(c);
+    });
+    if (g.player.hand.length === 0) h.appendChild(el('div', 'empty', 'No cards in hand'));
+    return h;
+  }
+
+  function logCol(){
+    const c = el('div', 'log-col');
+    c.appendChild(el('h2', null, 'Battle Log'));
+    const log = el('div', 'log');
+    const entries = g.log.slice(-40).reverse();
+    if (entries.length === 0) log.appendChild(el('div', 'entry', 'The battle begins...'));
+    entries.forEach(e => log.appendChild(el('div', 'entry', e)));
+    c.appendChild(log);
+    return c;
+  }
+
+  // ---------- interaction ----------
+  function onHandCardClick(card){
+    if (ui.locked || g.turn !== 'player' || g.over) return;
+    if (ui.mode){ cancelMode(); render(); return; }
+    if (!canPlay(g, 'player', card)){ toast("Can't play " + card.name); return; }
+    if (card.type === 'minion'){
+      const res = playCard(g, 'player', card, null);
+      if (res.ok) render(); else toast(res.reason);
+      return;
+    }
+    const targets = validSpellTargets(g, 'player', card);
+    if (targets.length === 0){ toast('No valid targets'); return; }
+    ui.mode = 'spell'; ui.pendingCard = card; ui.currentTargets = targets;
+    showHint('Choose a target for ' + card.name);
+    render();
+  }
+
+  function onMinionClick(side, m){
+    if (ui.locked || g.over) return;
+    if (ui.mode){
+      if (isTarget(side, m.uid)) resolveTarget(side, m.uid);
+      else { cancelMode(); render(); }
+      return;
+    }
+    if (side === 'player' && g.turn === 'player'){
+      if (m.canAttack && m.atk > 0){
+        ui.mode = 'attack'; ui.pendingAttacker = m; ui.currentTargets = attackTargetsFor('player');
+        showHint('Choose a target for ' + m.name);
+        render();
+      } else {
+        toast('That minion cannot attack');
+      }
+    }
+  }
+
+  function onHeroClick(side){
+    if (ui.locked || g.over) return;
+    if (ui.mode){
+      if (isTarget(side, 0)) resolveTarget(side, 0);
+      else { cancelMode(); render(); }
+    }
+  }
+
+  function resolveTarget(side, uid){
+    if (ui.mode === 'spell'){
+      const card = ui.pendingCard;
+      const res = playCard(g, 'player', card, { side, uid });
+      cancelMode();
+      if (res.ok){ render(); flashTarget({ side, uid }); if (g.over) showGameOver(); }
+      else { toast(res.reason); render(); }
+    } else if (ui.mode === 'attack'){
+      performPlayerAttack(ui.pendingAttacker, side, uid);
+    }
+  }
+
+  function performPlayerAttack(attacker, tSide, tUid){
+    ui.locked = true;
+    const atkEl = ui.minionEls[attacker.uid];
+    if (atkEl) atkEl.classList.add('lunge-up');
+    setTimeout(() => {
+      const res = attack(g, 'player', attacker.uid, tSide, tUid);
+      cancelMode();
+      ui.locked = false;
+      render();
+      if (res.ok){ flashTarget({ side: tSide, uid: tUid }); if (g.over) showGameOver(); }
+      else toast(res.reason);
+    }, 220);
+  }
+
+  function onEndTurn(){
+    if (g.turn !== 'player' || g.over || ui.aiRunning || ui.locked) return;
+    cancelMode();
+    endTurn(g);
+    render();
+    if (g.over){ showGameOver(); return; }
+    runAiTurn();
+  }
+
+  // ---------- AI turn ----------
+  function runAiTurn(){
+    ui.aiRunning = true;
+    render();
+    const step = () => {
+      if (g.over){ ui.aiRunning = false; render(); showGameOver(); return; }
+      const action = aiStep(g, 'ai');
+      if (!action || action.type === 'end'){
+        endTurn(g);
+        ui.aiRunning = false;
+        render();
+        if (g.over) showGameOver();
+        return;
+      }
+      applyAiActionAnimated(action, () => {
+        if (g.over){ ui.aiRunning = false; render(); showGameOver(); return; }
+        setTimeout(step, 520);
+      });
+    };
+    setTimeout(step, 550);
+  }
+
+  function applyAiActionAnimated(action, done){
+    if (action.type === 'attack'){
+      const atkEl = ui.minionEls[action.attacker.uid];
+      if (atkEl) atkEl.classList.add('lunge-down');
+      setTimeout(() => {
+        applyAiAction(g, 'ai', action);
+        render();
+        flashTarget(action.target);
+        setTimeout(done, 240);
+      }, 220);
+    } else {
+      applyAiAction(g, 'ai', action);
+      render();
+      if (action.type === 'spell' && action.target) flashTarget(action.target);
+      setTimeout(done, 300);
+    }
+  }
+
+  // ---------- game over ----------
+  function showGameOver(){
+    const ov = document.getElementById('overlay');
+    ov.classList.remove('hidden');
+    let title, cls, msg;
+    if (g.winner === 'player'){ title = 'Victory'; cls = 'win'; msg = 'The Dark Sorcerer has fallen. The realm is safe.'; }
+    else if (g.winner === 'ai'){ title = 'Defeat'; cls = 'lose'; msg = 'The Paladin of the Dawn has perished.'; }
+    else { title = 'Draw'; cls = 'draw'; msg = 'Both heroes fall. Emberfall settles into ash.'; }
+    ov.innerHTML = '';
+    const card = el('div', 'overlay-card');
+    card.appendChild(el('h2', cls, title));
+    card.appendChild(el('p', null, msg));
+    const btn = el('button', 'btn big primary', 'Play Again');
+    btn.onclick = () => { ov.classList.add('hidden'); startGame(); };
+    card.appendChild(btn);
+    ov.appendChild(card);
+  }
+
+  // ---------- boot ----------
+  function startGame(){
+    g = newGame();
+    ui.mode = null; ui.pendingCard = null; ui.pendingAttacker = null;
+    ui.currentTargets = []; ui.aiRunning = false; ui.locked = false;
+    document.getElementById('overlay').classList.add('hidden');
+    render();
+  }
+
+  document.addEventListener('keydown', e => { if (e.key === 'Escape'){ cancelMode(); render(); } });
+  document.addEventListener('contextmenu', e => { if (ui.mode){ e.preventDefault(); cancelMode(); render(); } });
+
+  startGame();
+})();
+</script>
+</body>
+</html>
