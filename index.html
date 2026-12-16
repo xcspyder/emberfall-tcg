@@ -97,7 +97,7 @@ body{
 /* ---- boards ---- */
 .board{
   flex:1; display:flex; align-items:center; justify-content:center; gap:10px;
-  background:rgba(0,0,0,.18); border:2px dashed var(--border); border-radius:8px; min-height:104px; padding:6px;
+  background:rgba(0,0,0,.18); border:2px dashed var(--border); border-radius:8px; min-height:170px; padding:6px;
   position:relative;
 }
 .board .empty{ color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:2px; opacity:.5; }
@@ -105,12 +105,12 @@ body{
 
 /* ---- minions ---- */
 .minion{
-  width:86px; background:linear-gradient(var(--panel2),var(--panel)); border:2px solid var(--border); border-radius:6px;
-  padding:6px 4px 20px; position:relative; cursor:pointer; text-align:center;
+  width:100px; height:158px; background:linear-gradient(#2d1c44,#1c1230); border:2px solid var(--border); border-radius:8px;
+  padding:4px 5px 20px; position:relative; cursor:pointer; text-align:center;
+  display:flex; flex-direction:column; align-items:center; gap:3px;
   transition:transform .1s, border-color .12s, box-shadow .12s;
 }
 .minion .sprite{ display:block; margin:0 auto; image-rendering:pixelated; }
-.minion .m-name{ font-size:9px; margin-top:3px; color:var(--text); text-transform:uppercase; letter-spacing:.5px; min-height:20px; line-height:1.1; }
 .minion.guard{ border-color:#8a9ab0; box-shadow:inset 0 0 0 2px rgba(138,154,176,.25); }
 .minion.guard::after{
   content:"GUARD"; position:absolute; top:-8px; left:50%; transform:translateX(-50%);
@@ -151,7 +151,7 @@ body{
 .card.unplayable{ filter:grayscale(.6) brightness(.7); }
 .card.unplayable:hover{ transform:none; border-color:var(--border); }
 .card.selected{ border-color:var(--gold); box-shadow:0 0 16px rgba(212,175,55,.7); transform:translateY(-12px); }
-.card .art-box{
+.art-box{
   width:100%; max-width:78px; aspect-ratio:1/1; flex-shrink:0;
   background:#0d0a14; border:1px solid #5d4482; border-radius:4px; overflow:hidden;
   box-shadow:inset 0 0 6px rgba(0,0,0,.6);
@@ -161,13 +161,13 @@ body{
 .card .sprite{ image-rendering:pixelated; }
 .card .illus{ image-rendering:auto; }
 .minion .illus{ display:block; margin:0 auto; image-rendering:auto; }
-.card .card-name{
+.card .card-name, .minion .m-name{
   width:100%; height:20px; flex-shrink:0; overflow:hidden;
   display:flex; align-items:center; justify-content:center; padding:0 3px;
   font-size:8px; text-transform:uppercase; letter-spacing:.3px; line-height:1.1; color:var(--gold2);
   background:linear-gradient(#3a2a55,#2a1c40); border:1px solid var(--border); border-radius:3px;
 }
-.card .card-text{
+.card .card-text, .minion .m-textbox{
   width:100%; flex-shrink:0; margin-top:0;
   display:flex; align-items:center; justify-content:center;
   font-size:8px; color:var(--muted); line-height:1.2;
@@ -1082,8 +1082,11 @@ const CUSTOM_ART = {
         (m.abilities.includes('guard') ? ' guard' : '') +
         (m.abilities.includes('rush') ? ' rush' : ''));
       ui.minionEls[m.uid] = mn;
-      mn.appendChild(spriteEl(m.art, m.pal, 4, m));
       mn.appendChild(el('div', 'm-name', m.name));
+      const ab = el('div', 'art-box');
+      ab.appendChild(spriteEl(m.art, m.pal, 6, m));
+      mn.appendChild(ab);
+      mn.appendChild(el('div', 'm-textbox', m.text || ''));
       mn.appendChild(el('div', 'stat atk', m.atk));
       mn.appendChild(el('div', 'stat hp' + (m.hp < m.maxHp ? ' hurt' : '') + (m.hp > m.maxHp ? ' buffed' : ''), m.hp));
       if (side === 'player' && m.canAttack && m.atk > 0 && g.turn === 'player' && !g.over && !ui.aiRunning)
