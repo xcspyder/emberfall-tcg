@@ -94,6 +94,18 @@ body{
 .pip.full{ background:linear-gradient(#6ab0ff,#2a6ae0); border-color:#7ac0ff; box-shadow:0 0 6px rgba(74,144,224,.7); }
 .mana-label{ font-size:11px; color:var(--blue); margin-left:4px; }
 
+/* ---- land bar ---- */
+.land-bar{ display:flex; align-items:center; gap:10px; padding:5px 12px;
+  background:linear-gradient(90deg,var(--panel),var(--panel2)); border:2px solid var(--border); border-radius:6px; }
+.land-label{ font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:2px; flex-shrink:0; }
+.land-tiles{ display:flex; gap:5px; align-items:center; flex-wrap:wrap; flex:1; }
+.land-tiles .empty{ color:var(--muted); font-size:10px; opacity:.6; }
+.land-tile{ width:40px; height:40px; display:flex; align-items:center; justify-content:center;
+  background:#0d0a14; border:2px solid #5d4482; border-radius:4px; transition:transform .18s, filter .18s, opacity .18s; }
+.land-tile canvas{ image-rendering:pixelated; display:block; }
+.land-tile.tapped{ transform:rotate(90deg) scale(.86); filter:grayscale(.7) brightness(.5); border-color:#3a2a55; }
+.land-count{ font-size:11px; color:var(--gold2); flex-shrink:0; }
+
 /* ---- boards ---- */
 .board{
   flex:1; display:flex; align-items:center; justify-content:center; gap:10px;
@@ -269,12 +281,15 @@ const CARD_DB = {
   fireball: { name:'Fireball',        type:'spell', cost:3, spell:{ damage:4 },            target:'enemy',          art:'flame',  pal:'orange', text:'Deal 4 damage.' },
   heal:     { name:'Healing Light',   type:'spell', cost:2, spell:{ heal:4 },              target:'friendly',       art:'heart',  pal:'pink',   text:'Restore 4 Health.' },
   warcry:   { name:'War Cry',         type:'spell', cost:1, spell:{ buffAtk:2, buffHp:1 }, target:'friendly-minion',art:'banner', pal:'red',    text:'Give a friendly minion +2/+1.' },
+
+  emberland:{ name:'Emberland',       type:'land',   cost:0, spell:null, target:null, art:'emberland', pal:'ash',    text:'Tap: Add 1 mana.' },
 };
 
 // 20-card deck recipe (mirror match)
 const DECK_RECIPE = {
   squire:2, wolf:2, guard:2, imp:2, bolt:2, heal:1, warcry:1,
   knight:2, assassin:2, fireball:1, golem:1, drake:1, phoenix:1,
+  emberland:10,
 };
 
 const BOARD_CAP = 7;
@@ -285,6 +300,20 @@ const MANA_CAP = 10;
 // ---------- Pixel-art sprites (12x12) ----------
 // Chars: '.' transparent; a,b,c,d map to per-card palette colors.
 const SPRITES = {
+  emberland: [
+    "............",
+    "............",
+    "....aaaa....",
+    "...abbbba...",
+    "..abbccbba..",
+    "..abbccbba..",
+    "...abbbba...",
+    "....aaaa....",
+    "............",
+    "............",
+    "............",
+    "............",
+  ],
   humanoid: [
     "............",
     "....aaaa....",
@@ -470,6 +499,7 @@ const PAL = {
   fire:   { a:'#e04010', b:'#ffa020', c:'#a02008', d:'#ffe27a' },
   yellow: { a:'#e0c020', b:'#fff060', c:'#a08010', d:'#ffffff' },
   pink:   { a:'#d06080', b:'#ffa0c0', c:'#903050', d:'#ffffff' },
+  ash:    { a:'#3a2c20', b:'#ff8a2a', c:'#ffd24a' },
 };
 
 // ---------- Utilities ----------
@@ -501,11 +531,25 @@ function buildDeck(recipe){
   for (const id in recipe) for (let i = 0; i < recipe[id]; i++) deck.push(makeCard(id));
   return shuffle(deck);
 }
+function guaranteeLands(g, side, n){
+  const s = g[side];
+  let have = s.hand.filter(c => c.type === 'land').length;
+  for (let di = 0; di < s.deck.length && have < n; di++){
+    if (s.deck[di].type === 'land'){
+      const hi = s.hand.findIndex(c => c.type !== 'land');
+      if (hi === -1) break;
+      const swap = s.hand[hi];
+      s.hand[hi] = s.deck[di];
+      s.deck[di] = swap;
+      have++;
+    }
+  }
+}
 function log(g, msg){ g.log.push(msg); if (g.log.length > 60) g.log.shift(); }
 
 // ---------- Game setup ----------
 function newSide(){
-  return { hp: HERO_HP, maxMana: 0, mana: 0, deck: [], hand: [], board: [], fatigue: 0 };
+  return { hp: HERO_HP, maxMana: 0, mana: 0, deck: [], hand: [], board: [], lands: [], landPlayed: false, fatigue: 0 };
 }
 function newGame(){
   _UID = 1;
@@ -516,8 +560,8 @@ function newGame(){
   g.player.deck = buildDeck(DECK_RECIPE);
   g.ai.deck = buildDeck(DECK_RECIPE);
   for (let i = 0; i < 4; i++){ drawCard(g, 'player', true); drawCard(g, 'ai', true); }
-  // First player gets 1 mana, no extra draw on turn 1.
-  g.player.maxMana = 1; g.player.mana = 1;
+  guaranteeLands(g, 'player', 2); guaranteeLands(g, 'ai', 2); // opening hand always has lands
+  // First player: no extra draw on T1; mana comes from lands played.
   g.turn = 'player';
   return g;
 }
@@ -543,8 +587,10 @@ function drawCard(g, side, silent){
 
 function startTurn(g, side){
   const s = g[side];
-  s.maxMana = Math.min(MANA_CAP, s.maxMana + 1);
-  s.mana = s.maxMana;
+  s.lands.forEach(l => { l.tapped = false; }); // untap all lands
+  s.landPlayed = false; // refresh land drop
+  s.maxMana = s.lands.length;
+  s.mana = s.maxMana; // mana = untapped lands
   s.board.forEach(m => { m.canAttack = true; });
   drawCard(g, side, false);
   g.turn = side;
@@ -561,6 +607,7 @@ function endTurn(g){
 // ---------- Playing cards ----------
 function canPlay(g, side, card){
   const s = g[side];
+  if (card.type === 'land') return !s.landPlayed; // one land drop per turn
   if (s.mana < card.cost) return false;
   if (card.type === 'minion') return s.board.length < BOARD_CAP;
   if (card.type === 'spell'){
@@ -616,14 +663,32 @@ function healUnit(g, side, uid, amt){
   log(g, `${m.name} restores ${amt} Health.`);
 }
 
+function tapLands(s, n){
+  let need = n;
+  for (const l of s.lands){ if (need <= 0) break; if (!l.tapped){ l.tapped = true; need--; } }
+}
+
 function playCard(g, side, card, target){
   const s = g[side];
   if (!s.hand.includes(card)) return { ok:false, reason:'Card is not in hand.' };
+
+  if (card.type === 'land'){
+    if (s.landPlayed) return { ok:false, reason:'Already played a land this turn.' };
+    s.hand.splice(s.hand.indexOf(card), 1);
+    card.tapped = false;
+    s.lands.push(card);
+    s.landPlayed = true;
+    s.maxMana = s.lands.length;
+    s.mana += 1;
+    log(g, `${cap(side)} plays ${card.name}.`);
+    return { ok:true };
+  }
+
   if (s.mana < card.cost) return { ok:false, reason:'Not enough mana.' };
 
   if (card.type === 'minion'){
     if (s.board.length >= BOARD_CAP) return { ok:false, reason:'Board is full.' };
-    s.mana -= card.cost;
+    s.mana -= card.cost; tapLands(s, card.cost);
     s.hand.splice(s.hand.indexOf(card), 1);
     card.canAttack = card.abilities.includes('rush');
     s.board.push(card);
@@ -636,7 +701,7 @@ function playCard(g, side, card, target){
   const sp = card.spell;
   if (sp.damage){
     if (!target) return { ok:false, reason:'Choose a target.' };
-    s.mana -= card.cost;
+    s.mana -= card.cost; tapLands(s, card.cost);
     s.hand.splice(s.hand.indexOf(card), 1);
     log(g, `${cap(side)} cast ${card.name}!`);
     hurt(g, target.side, target.uid, sp.damage);
@@ -645,7 +710,7 @@ function playCard(g, side, card, target){
   }
   if (sp.heal){
     if (!target) return { ok:false, reason:'Choose a target.' };
-    s.mana -= card.cost;
+    s.mana -= card.cost; tapLands(s, card.cost);
     s.hand.splice(s.hand.indexOf(card), 1);
     log(g, `${cap(side)} cast ${card.name}.`);
     healUnit(g, target.side, target.uid, sp.heal);
@@ -655,7 +720,7 @@ function playCard(g, side, card, target){
     if (!target || target.uid === 0) return { ok:false, reason:'Choose a friendly minion.' };
     const m = g[target.side].board.find(x => x.uid === target.uid);
     if (!m) return { ok:false, reason:'Invalid target.' };
-    s.mana -= card.cost;
+    s.mana -= card.cost; tapLands(s, card.cost);
     s.hand.splice(s.hand.indexOf(card), 1);
     m.atk += sp.buffAtk; m.hp += sp.buffHp; m.maxHp += sp.buffHp;
     log(g, `${cap(side)} cast ${card.name} — ${m.name} is empowered!`);
@@ -724,6 +789,12 @@ function aiStep(g, side){
   }
   const lethal = !hasGuards && burst >= foe.hp && burst > 0;
 
+  // Play a land every turn if possible - free acceleration, always first.
+  if (!me.landPlayed){
+    const land = me.hand.find(c => c.type === 'land');
+    if (land) actions.push({ type:'playLand', card: land, score: 500 });
+  }
+
   // Play minions — prefer the biggest affordable body (tempo).
   me.hand.filter(c => c.type === 'minion' && c.cost <= me.mana && me.board.length < BOARD_CAP)
     .forEach(c => actions.push({ type:'play', card:c, score: 30 + c.cost * 5 + Math.random() }));
@@ -791,7 +862,7 @@ function aiStep(g, side){
 
 function applyAiAction(g, side, action){
   if (!action || action.type === 'end'){ endTurn(g); return { ok:true }; }
-  if (action.type === 'play') return playCard(g, side, action.card, null);
+  if (action.type === 'play' || action.type === 'playLand') return playCard(g, side, action.card, null);
   if (action.type === 'spell') return playCard(g, side, action.card, action.target);
   if (action.type === 'attack') return attack(g, side, action.attacker.uid, action.target.side, action.target.uid);
   return { ok:false, reason:'Unknown action' };
@@ -1024,6 +1095,7 @@ window.CUSTOM_ART = {
     boardCol.appendChild(mid);
     boardCol.appendChild(boardRow('player'));
     boardCol.appendChild(heroPanel('player'));
+    boardCol.appendChild(landBar());
 
     const controls = el('div', 'controls');
     const endBtn = el('button', 'btn primary', 'End Turn');
@@ -1110,6 +1182,25 @@ window.CUSTOM_ART = {
     return b;
   }
 
+  function landBar(){
+    const s = g.player;
+    const bar = el('div', 'land-bar');
+    bar.appendChild(el('div', 'land-label', 'Lands'));
+    const tiles = el('div', 'land-tiles');
+    if (s.lands.length === 0){
+      tiles.appendChild(el('div', 'empty', 'No lands — play one each turn for mana'));
+    } else {
+      s.lands.forEach(l => {
+        const t = el('div', 'land-tile' + (l.tapped ? ' tapped' : ''));
+        t.appendChild(spriteEl(l.art, l.pal, 3, l));
+        tiles.appendChild(t);
+      });
+    }
+    bar.appendChild(tiles);
+    bar.appendChild(el('div', 'land-count', s.lands.length + (s.lands.length === 1 ? ' land' : ' lands')));
+    return bar;
+  }
+
   function handRow(){
     const h = el('div', 'hand');
     g.player.hand.forEach(card => {
@@ -1149,7 +1240,7 @@ window.CUSTOM_ART = {
     if (ui.locked || g.turn !== 'player' || g.over) return;
     if (ui.mode){ cancelMode(); render(); return; }
     if (!canPlay(g, 'player', card)){ toast("Can't play " + card.name); return; }
-    if (card.type === 'minion'){
+    if (card.type === 'minion' || card.type === 'land'){
       const res = playCard(g, 'player', card, null);
       if (res.ok) render(); else toast(res.reason);
       return;
